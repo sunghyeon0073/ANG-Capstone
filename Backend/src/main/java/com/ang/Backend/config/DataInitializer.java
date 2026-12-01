@@ -73,13 +73,6 @@ public class DataInitializer {
                 userRepository.save(admin);
                 log.info("[DataInitializer] admin 비밀번호를 qwer1234!로 변경했습니다.");
             });
-            userRepository.findByEmpNo("manager").ifPresent(manager -> {
-                manager.setPasswordHash(passwordEncoder.encode("qwer1234!"));
-                manager.setName("김기종");
-                manager.setPosition("원장");
-                userRepository.save(manager);
-                log.info("[DataInitializer] manager 계정 정보를 업데이트했습니다.");
-            });
 
             // 직급(User.position) 누락 사용자 백필: 소속 부서의 직급으로 채움
             userRepository.findAll().stream()
@@ -116,11 +109,8 @@ public class DataInitializer {
     }
 
     private void initUsers() {
-        // 1. 최고 관리자 (admin) - 평생교육원 소속 시스템운영자로 변경
+        // 최고 관리자 (admin) - 평생교육원 소속 시스템운영자. 초기 계정은 admin 하나만 만든다.
         insertUserIfAbsent("admin", "최고관리자", "admin@ang.com", 100, "DEPT_EDU", "시스템운영자", "qwer1234!");
-
-        // 2. 평생교육원 원장님 (manager)
-        insertUserIfAbsent("manager", "김기종", "manager@ang.com", 50, "DEPT_EDU", "원장", "qwer1234!");
     }
 
     private void insertUserIfAbsent(String empNo, String name, String email, int roleLevel, String scopeCode, String position, String password) {

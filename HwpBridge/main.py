@@ -1,5 +1,6 @@
 import json
 import os
+import shutil
 import tempfile
 import time
 import uuid
@@ -8,7 +9,7 @@ from pathlib import Path
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
-from pydantic import BaseModel
+from starlette.background import BackgroundTask
 
 try:
     import pythoncom
@@ -44,11 +45,6 @@ class CreateHwpRequest(BaseModel):
     content: str
 
 
-class CreateHwpRequest(BaseModel):
-    title: str | None = None
-    content: str
-
-
 @app.get("/health")
 def health():
     return {
@@ -75,8 +71,8 @@ async def replace_hwp(
     if not isinstance(replacement_items, list):
         raise HTTPException(status_code=400, detail="replacements must be a JSON array")
 
-    with tempfile.TemporaryDirectory(prefix="ang-hwp-") as temp_dir:
-        temp_path = Path(temp_dir)
+    temp_path = Path(tempfile.mkdtemp(prefix="ang-hwp-"))
+    try:
         original_name = Path(file.filename or "document.hwp").name
         input_path = temp_path / f"{uuid.uuid4()}-{original_name}"
         output_path = temp_path / f"{input_path.stem}-edited.{output_format}"
@@ -88,11 +84,15 @@ async def replace_hwp(
             raise HTTPException(status_code=500, detail="HWP save completed but output file was not created")
 
         download_name = f"{Path(original_name).stem}-edited.{output_format}"
-        return FileResponse(
+        return _temp_file_response(
             output_path,
+            temp_path,
             media_type=CONTENT_TYPES[output_format],
             filename=download_name,
         )
+    except Exception:
+        _cleanup_temp_dir(temp_path)
+        raise
 
 
 @app.post("/hwp/create")
@@ -100,8 +100,8 @@ async def create_hwp(req: CreateHwpRequest):
     title = (req.title or "ai-document").strip() or "ai-document"
     content = req.content or ""
 
-    with tempfile.TemporaryDirectory(prefix="ang-hwp-create-") as temp_dir:
-        temp_path = Path(temp_dir)
+    temp_path = Path(tempfile.mkdtemp(prefix="ang-hwp-create-"))
+    try:
         output_path = temp_path / f"{_safe_file_stem(title)}.hwp"
 
         _create_with_hwp(output_path, title, content)
@@ -109,38 +109,21 @@ async def create_hwp(req: CreateHwpRequest):
         if not output_path.exists():
             raise HTTPException(status_code=500, detail="HWP creation completed but output file was not created")
 
-        return FileResponse(
+        return _temp_file_response(
             output_path,
+            temp_path,
             media_type=CONTENT_TYPES["hwp"],
             filename=f"{_safe_file_stem(title)}.hwp",
         )
-
-
-@app.post("/hwp/create")
-async def create_hwp(req: CreateHwpRequest):
-    title = (req.title or "ai-document").strip() or "ai-document"
-    content = req.content or ""
-
-    with tempfile.TemporaryDirectory(prefix="ang-hwp-create-") as temp_dir:
-        temp_path = Path(temp_dir)
-        output_path = temp_path / f"{_safe_file_stem(title)}.hwp"
-
-        _create_with_hwp(output_path, title, content)
-
-        if not output_path.exists():
-            raise HTTPException(status_code=500, detail="HWP creation completed but output file was not created")
-
-        return FileResponse(
-            output_path,
-            media_type=CONTENT_TYPES["hwp"],
-            filename=f"{_safe_file_stem(title)}.hwp",
-        )
+    except Exception:
+        _cleanup_temp_dir(temp_path)
+        raise
 
 
 @app.post("/hwp/preview-pdf")
 async def preview_hwp_pdf(file: UploadFile = File(...)):
-    with tempfile.TemporaryDirectory(prefix="ang-hwp-preview-") as temp_dir:
-        temp_path = Path(temp_dir)
+    temp_path = Path(tempfile.mkdtemp(prefix="ang-hwp-preview-"))
+    try:
         original_name = Path(file.filename or "document.hwp").name
         input_path = temp_path / f"{uuid.uuid4()}-{original_name}"
         output_path = temp_path / f"{input_path.stem}-preview.pdf"
@@ -152,17 +135,21 @@ async def preview_hwp_pdf(file: UploadFile = File(...)):
             raise HTTPException(status_code=500, detail="HWP preview PDF was not created")
 
         download_name = f"{Path(original_name).stem}-preview.pdf"
-        return FileResponse(
+        return _temp_file_response(
             output_path,
+            temp_path,
             media_type=CONTENT_TYPES["pdf"],
             filename=download_name,
         )
+    except Exception:
+        _cleanup_temp_dir(temp_path)
+        raise
 
 
 @app.post("/docx/preview-pdf")
 async def preview_docx_pdf(file: UploadFile = File(...)):
-    with tempfile.TemporaryDirectory(prefix="ang-docx-preview-") as temp_dir:
-        temp_path = Path(temp_dir)
+    temp_path = Path(tempfile.mkdtemp(prefix="ang-docx-preview-"))
+    try:
         original_name = Path(file.filename or "document.docx").name
         input_path = temp_path / f"{uuid.uuid4()}-{original_name}"
         output_path = temp_path / f"{input_path.stem}-preview.pdf"
@@ -174,11 +161,29 @@ async def preview_docx_pdf(file: UploadFile = File(...)):
             raise HTTPException(status_code=500, detail="DOCX preview PDF was not created")
 
         download_name = f"{Path(original_name).stem}-preview.pdf"
-        return FileResponse(
+        return _temp_file_response(
             output_path,
+            temp_path,
             media_type=CONTENT_TYPES["pdf"],
             filename=download_name,
         )
+    except Exception:
+        _cleanup_temp_dir(temp_path)
+        raise
+
+
+def _temp_file_response(path: Path, temp_dir: Path, media_type: str, filename: str) -> FileResponse:
+    # 응답을 다 보낸 뒤 임시 폴더를 지운다. (with TemporaryDirectory 안에서 반환하면 보내기 전에 지워진다)
+    return FileResponse(
+        path,
+        media_type=media_type,
+        filename=filename,
+        background=BackgroundTask(_cleanup_temp_dir, temp_dir),
+    )
+
+
+def _cleanup_temp_dir(temp_dir: Path) -> None:
+    shutil.rmtree(temp_dir, ignore_errors=True)
 
 
 def _replace_with_hwp(input_path: Path, output_path: Path, replacements: list, output_format: str) -> None:
@@ -214,34 +219,6 @@ def _save_with_hwp(input_path: Path, output_path: Path, output_format: str, befo
     for attempt in range(1, HWP_MAX_ATTEMPTS + 1):
         try:
             _save_with_hwp_once(input_path, output_path, output_format, before_save)
-            return
-        except HTTPException as exc:
-            last_error = exc
-        except Exception as exc:
-            last_error = exc
-
-        if output_path.exists():
-            try:
-                output_path.unlink()
-            except Exception:
-                pass
-
-        if attempt < HWP_MAX_ATTEMPTS:
-            time.sleep(HWP_RETRY_DELAY_SECONDS)
-
-    if isinstance(last_error, HTTPException):
-        raise last_error
-    raise HTTPException(status_code=500, detail=f"HWP automation failed after {HWP_MAX_ATTEMPTS} attempts: {last_error}") from last_error
-
-
-def _save_new_with_hwp(output_path: Path, output_format: str, before_save=None) -> None:
-    if pythoncom is None or win32com is None:
-        raise HTTPException(status_code=500, detail="pywin32 is required on a Windows host")
-
-    last_error = None
-    for attempt in range(1, HWP_MAX_ATTEMPTS + 1):
-        try:
-            _save_new_with_hwp_once(output_path, output_format, before_save)
             return
         except HTTPException as exc:
             last_error = exc
@@ -450,25 +427,6 @@ def _all_replace(hwp, find_text: str, replace_text: str) -> None:
     params.Direction = 2
     params.FindType = 1
     hwp.HAction.Execute("AllReplace", params.HSet)
-
-
-def _plain_hwp_content(title: str, content: str) -> str:
-    cleaned_title = (title or "").strip()
-    cleaned_content = (content or "").replace("\r\n", "\n").replace("\r", "\n").strip()
-    lines = []
-    if cleaned_title:
-        lines.append(cleaned_title)
-        lines.append("")
-    lines.extend(
-        line.replace("#", "").replace("*", "").strip()
-        for line in cleaned_content.split("\n")
-    )
-    return "\r\n".join(lines).strip() + "\r\n"
-
-
-def _safe_file_stem(value: str) -> str:
-    stem = "".join("_" if ch in '\\/:*?"<>|' else ch for ch in (value or "ai-document")).strip()
-    return stem[:60] or "ai-document"
 
 
 def _plain_hwp_content(title: str, content: str) -> str:

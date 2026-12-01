@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="385" viewBox="0 0 900 385" font-family="Malgun Gothic, 맑은 고딕, Apple SD Gothic Neo, sans-serif" font-size="13">
+  <defs>
+    <marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#444"/>
+    </marker>
+  </defs>
+  <rect width="900" height="385" fill="#ffffff"/>
+
+  <!-- 서버 PC -->
+  <rect x="20" y="40" width="250" height="280" rx="10" fill="#eef2ff" stroke="#4f46e5"/>
+  <text x="35" y="64" font-weight="bold" fill="#3730a3">학교 AI 서버 PC (사설 IP)</text>
+  <rect x="40" y="90" width="210" height="50" rx="6" fill="#fff" stroke="#4f46e5"/>
+  <text x="145" y="120" text-anchor="middle">Ollama 127.0.0.1:11434</text>
+  <rect x="40" y="160" width="210" height="50" rx="6" fill="#fff" stroke="#4f46e5"/>
+  <text x="145" y="190" text-anchor="middle">HWP 브릿지 127.0.0.1:8877</text>
+  <rect x="40" y="240" width="210" height="50" rx="6" fill="#e0e7ff" stroke="#4f46e5"/>
+  <text x="145" y="262" text-anchor="middle" font-weight="bold">ang-tunnel.ps1</text>
+  <text x="145" y="280" text-anchor="middle">ssh -R 11434 -R 8877</text>
+
+  <!-- 방화벽 -->
+  <rect x="300" y="40" width="40" height="280" fill="#fee2e2" stroke="#dc2626"/>
+  <text x="320" y="280" text-anchor="middle" fill="#b91c1c" transform="rotate(-90 320 280)">학교 방화벽</text>
+
+  <!-- EC2 -->
+  <rect x="370" y="40" width="510" height="280" rx="10" fill="#fff7ed" stroke="#f59e0b"/>
+  <text x="385" y="64" font-weight="bold" fill="#b45309">EC2 (공인 IP)</text>
+  <rect x="390" y="90" width="200" height="50" rx="6" fill="#fff" stroke="#f59e0b"/>
+  <text x="490" y="112" text-anchor="middle">sshd :22</text>
+  <text x="490" y="130" text-anchor="middle" font-size="12">터널 끝: 127.0.0.1:11434 · :8877</text>
+  <rect x="390" y="175" width="200" height="50" rx="6" fill="#fff" stroke="#6b7280"/>
+  <text x="490" y="197" text-anchor="middle">socat 프록시</text>
+  <text x="490" y="215" text-anchor="middle" font-size="12">172.17.0.1:11434 · :8877</text>
+  <rect x="640" y="90" width="220" height="50" rx="6" fill="#ede9fe" stroke="#7c3aed"/>
+  <text x="750" y="112" text-anchor="middle" font-weight="bold">ai 컨테이너 (host 네트워크)</text>
+  <text x="750" y="130" text-anchor="middle" font-size="12">localhost:11434 로 바로 접속</text>
+  <rect x="640" y="175" width="220" height="50" rx="6" fill="#dcfce7" stroke="#16a34a"/>
+  <text x="750" y="197" text-anchor="middle" font-weight="bold">backend 컨테이너</text>
+  <text x="750" y="215" text-anchor="middle" font-size="12">host.docker.internal:11434 · :8877</text>
+  <text x="390" y="270" fill="#374151" font-size="12">host.docker.internal = host-gateway = 172.17.0.1 (docker-compose.yml extra_hosts)</text>
+  <text x="390" y="292" fill="#374151" font-size="12">터널은 127.0.0.1 에만 열리므로 컨테이너용 입구를 socat 으로 하나 더 만든다.</text>
+
+  <!-- 화살표 -->
+  <line x1="250" y1="265" x2="388" y2="118" stroke="#4f46e5" stroke-width="2" marker-end="url(#b)"/>
+  <text x="20" y="345" fill="#3730a3" font-size="12">① 서버 PC가 EC2:22 로 먼저 접속 (밖으로 나가는 연결)</text>
+  <line x1="638" y1="115" x2="592" y2="115" stroke="#444" marker-end="url(#b)"/>
+  <line x1="638" y1="200" x2="592" y2="200" stroke="#444" marker-end="url(#b)"/>
+  <line x1="490" y1="175" x2="490" y2="142" stroke="#444" marker-end="url(#b)"/>
+  <line x1="388" y1="100" x2="252" y2="112" stroke="#444" stroke-dasharray="4 3" marker-end="url(#b)"/>
+  <line x1="388" y1="130" x2="252" y2="182" stroke="#444" stroke-dasharray="4 3" marker-end="url(#b)"/>
+  <text x="880" y="345" text-anchor="end" fill="#374151" font-size="12">② EC2로 온 요청은 같은 SSH 연결을 거꾸로 타고 서버 PC로 간다 (점선)</text>
+</svg>
